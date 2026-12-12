@@ -1,3 +1,4 @@
+import { createDebugRenderPlan } from "./debug-render-plan"
 import { describe, expect, it } from "vitest"
 import { resolveDebugViewLayout } from "./debug-view-layout"
 import { DEFAULT_DEBUG_VIEWS } from "./debug-view-definitions"
@@ -160,4 +161,14 @@ describe("debug view layout", () => {
       ),
     ).toEqual(["beauty", "normal", "depth", "albedo"])
   })
+})
+
+it("limits attachments to visible views without changing the default strategy", () => {
+  const views = [{ label: "Beauty" }, { label: "Normals", source: "normal" as const }]
+  expect(createDebugRenderPlan(views, 0, "single").sceneOutputs.normal).toBe(true)
+  const plan = createDebugRenderPlan(views, 0, "single", "visible")
+  expect(plan.sceneTextureTypes).toEqual([])
+  expect(plan.pipelineViews).toEqual([views[0]])
+  expect(createDebugRenderPlan(views, 1, "single", "visible").activePipelineView).toBe(0)
+  expect(createDebugRenderPlan(views, 0, "row", "visible").sceneOutputs.normal).toBe(true)
 })

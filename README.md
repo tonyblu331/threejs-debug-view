@@ -77,6 +77,13 @@ function DebugLayer() {
 }
 ```
 
+### Choosing render targets
+
+For a fixed diagnostic capture, use `createDebugRenderPlan(views, index, "single", "visible")`
+or `<DebugViewLayer strategy="visible" />`. A beauty-only view skips the extra normal,
+albedo, emissive and packed material attachments. Switching views may rebuild the pipeline.
+Keep the default `"reuse"` for frequent switching. Multi-pane layouts retain every visible view.
+
 Keep debug views behind a dev flag unless you intentionally ship them in production.
 
 ## Built-in views

@@ -1,7 +1,6 @@
 import { UnsignedByteType, type Texture, type TextureDataType } from "three"
 import type { DebugView, DebugViewSource } from "./debug-views-tsl/compositor"
 import type {
-  MaterialDebugChannels,
   MaterialDetailOutputs,
   SceneDebugOutputs,
 } from "./debug-views-tsl/default-debug-nodes"
@@ -43,16 +42,59 @@ export function createDebugRenderPlan(
   views: readonly DebugView[],
   activeView: number,
   layout: DebugViewLayout | ResolvedDebugViewLayout,
+  strategy: "reuse" | "visible" = "reuse",
 ): DebugRenderPlan {
   const selectedViews = selectPipelineViews(views, activeView, layout)
   const { activePipelineView, pipelineViews } = selectRuntimePipelineViews(
-    views,
+    strategy === "visible" ? selectedViews : views,
     selectedViews,
-    activeView,
     layout,
   )
-  const sceneOutputs = getSceneDebugOutputs(pipelineViews)
-  const materialDetailOutputs = getMaterialDetailOutputs(pipelineViews)
+  const sceneOutputs: SceneDebugOutputs = {}
+  const materialDetailOutputs: MaterialDetailOutputs = {}
+  let wireframe = false, lightingOnly = false, reflectionOnly = false
+  let overdraw = false, lightComplexity = false, shaderCost = false
+
+  for (const view of pipelineViews) {
+    if (view.node) continue
+
+    switch (getDefaultDebugViewSource(view)) {
+      case "normalMap":
+      case "materialNormal":
+        materialDetailOutputs.materialNormal = true
+        break
+      case "wireframe": wireframe = true; break
+      case "lightingOnly": lightingOnly = true; break
+      case "reflectionOnly": reflectionOnly = true; break
+      case "overdraw": overdraw = true; break
+      case "lightComplexity": lightComplexity = true; break
+      case "shaderCost": shaderCost = true; break
+      case "normal":
+        sceneOutputs.normal = true
+        break
+      case "albedo":
+      case "baseColor":
+        sceneOutputs.albedo = true
+        break
+      case "emissive":
+        sceneOutputs.emissive = true
+        break
+      case "roughness":
+        (sceneOutputs.material ??= {}).roughness = true
+        break
+      case "metalness":
+      case "metallic":
+        (sceneOutputs.material ??= {}).metalness = true
+        break
+      case "ao":
+        (sceneOutputs.material ??= {}).ao = true
+        break
+      case "opacity":
+      case "transparency":
+        (sceneOutputs.material ??= {}).opacity = true
+        break
+    }
+  }
 
   return {
     views: selectedViews,
@@ -60,13 +102,13 @@ export function createDebugRenderPlan(
     activePipelineView,
     sceneOutputs,
     materialDetailOutputs,
-    usesMaterialDetailPass: hasMaterialDetailOutputs(materialDetailOutputs),
-    usesWireframePass: usesDefaultSource(pipelineViews, "wireframe"),
-    usesLightingOnlyPass: usesDefaultSource(pipelineViews, "lightingOnly"),
-    usesReflectionOnlyPass: usesDefaultSource(pipelineViews, "reflectionOnly"),
-    usesOverdrawPass: usesDefaultSource(pipelineViews, "overdraw"),
-    usesLightComplexityPass: usesDefaultSource(pipelineViews, "lightComplexity"),
-    usesShaderCostPass: usesDefaultSource(pipelineViews, "shaderCost"),
+    usesMaterialDetailPass: Boolean(materialDetailOutputs.materialNormal),
+    usesWireframePass: wireframe,
+    usesLightingOnlyPass: lightingOnly,
+    usesReflectionOnlyPass: reflectionOnly,
+    usesOverdrawPass: overdraw,
+    usesLightComplexityPass: lightComplexity,
+    usesShaderCostPass: shaderCost,
     sceneTextureTypes: getSceneTextureTypes(sceneOutputs),
     materialDetailTextureTypes: getMaterialDetailTextureTypes(materialDetailOutputs),
   }
@@ -79,65 +121,6 @@ export function applyDebugTextureTypes(
   for (const override of overrides) {
     passNode.getTexture(override.name).type = override.type
   }
-}
-
-function getSceneDebugOutputs(views: readonly DebugView[]): SceneDebugOutputs {
-  const outputs: SceneDebugOutputs = {}
-  const material: MaterialDebugChannels = {}
-
-  for (const view of views) {
-    if (view.node) continue
-
-    switch (getDefaultDebugViewSource(view)) {
-      case "normal":
-        outputs.normal = true
-        break
-      case "albedo":
-      case "baseColor":
-        outputs.albedo = true
-        break
-      case "emissive":
-        outputs.emissive = true
-        break
-      case "roughness":
-        material.roughness = true
-        break
-      case "metalness":
-      case "metallic":
-        material.metalness = true
-        break
-      case "ao":
-        material.ao = true
-        break
-      case "opacity":
-      case "transparency":
-        material.opacity = true
-        break
-    }
-  }
-
-  if (hasMaterialChannels(material)) {
-    outputs.material = material
-  }
-
-  return outputs
-}
-
-function getMaterialDetailOutputs(views: readonly DebugView[]): MaterialDetailOutputs {
-  const outputs: MaterialDetailOutputs = {}
-
-  for (const view of views) {
-    if (view.node) continue
-
-    switch (getDefaultDebugViewSource(view)) {
-      case "materialNormal":
-      case "normalMap":
-        outputs.materialNormal = true
-        break
-    }
-  }
-
-  return outputs
 }
 
 function getSceneTextureTypes(outputs: SceneDebugOutputs): DebugTextureTypeOverride[] {
@@ -164,7 +147,6 @@ function lowPrecision(name: string): DebugTextureTypeOverride {
 function selectRuntimePipelineViews(
   views: readonly DebugView[],
   selectedViews: DebugView[],
-  activeView: number,
   layout: DebugViewLayout | ResolvedDebugViewLayout,
 ) {
   if (views.length <= 1 || selectedViews.length !== 1 || isCustomView(selectedViews[0])) {
@@ -187,8 +169,7 @@ function selectRuntimePipelineViews(
     if (isCustomView(view)) return false
     return group.has(getDefaultDebugViewSource(view))
   })
-  const clampedActiveView = Math.max(0, Math.min(activeView, views.length - 1))
-  const active = views[clampedActiveView]
+  const active = selectedViews[0]
   const activePipelineView = Math.max(0, pipelineViews.indexOf(active))
 
   return { activePipelineView, pipelineViews }
@@ -222,21 +203,4 @@ function getReusablePipelineGroup(source: DebugViewSource) {
 
 function isCustomView(view: DebugView | undefined) {
   return Boolean(view?.node)
-}
-
-function usesDefaultSource(views: readonly DebugView[], source: DebugViewSource) {
-  return views.some((view) => !view.node && getDefaultDebugViewSource(view) === source)
-}
-
-function hasMaterialChannels(channels: MaterialDebugChannels) {
-  return Boolean(
-    channels.roughness ||
-    channels.metalness ||
-    channels.ao ||
-    channels.opacity
-  )
-}
-
-function hasMaterialDetailOutputs(outputs: MaterialDetailOutputs) {
-  return Boolean(outputs.materialNormal)
 }
