@@ -55,7 +55,7 @@ import {
 } from "threejs-debug-view"
 
 const layout = resolveDebugViewLayout("single")
-const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, layout)
+const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, layout, "reuse", renderer.backend.device.limits)
 const uniforms = createDebugViewUniforms()
 const runtime = createDebugPipelineRuntime(scene, camera, plan, layout, renderer, uniforms)
 
@@ -83,6 +83,17 @@ For a fixed diagnostic capture, use `createDebugRenderPlan(views, index, "single
 or `<DebugViewLayer strategy="visible" />`. A beauty-only view skips the extra normal,
 albedo, emissive and packed material attachments. Switching views may rebuild the pipeline.
 Keep the default `"reuse"` for frequent switching. Multi-pane layouts retain every visible view.
+
+For native WebGPU, pass the initialized device limits as the fifth argument. R3F reads
+the limits when available. On a 32-byte device a single view falls back to its visible
+outputs if the full group would exceed the limit. An oversized visible grid throws
+before encoding. Reduce its pane count.
+
+Run `node scripts/benchmark-inspector.mjs` after building. Set `CHROME` to a Chromium
+executable with WebGPU enabled. The runner rejects fallback devices and reports queue
+intervals at 2560×1440, including any submission gaps. It compares a bare scene, the
+Inspector UI, visible beauty, a 32-byte device and reusable targets. These workloads
+serve different purposes. The optional `--software-smoke` flag checks rendering only.
 
 ### Checking a capture in CI
 

@@ -43,6 +43,7 @@ export function createDebugRenderPlan(
   activeView: number,
   layout: DebugViewLayout | ResolvedDebugViewLayout,
   strategy: "reuse" | "visible" = "reuse",
+  limits?: { maxColorAttachmentBytesPerSample: number; maxColorAttachments: number },
 ): DebugRenderPlan {
   const selectedViews = selectPipelineViews(views, activeView, layout)
   const { activePipelineView, pipelineViews } = selectRuntimePipelineViews(
@@ -96,6 +97,17 @@ export function createDebugRenderPlan(
     }
   }
 
+  const sceneTextureTypes = getSceneTextureTypes(sceneOutputs)
+  // WebGPU accounts for eight bytes per RGBA8Unorm target, including padding.
+  // The scene output itself uses RGBA16Float.
+  const targets = 1 + sceneTextureTypes.length
+  if (limits && (targets > limits.maxColorAttachments || targets * 8 > limits.maxColorAttachmentBytesPerSample)) {
+    if (pipelineViews !== selectedViews && strategy === "reuse") {
+      return createDebugRenderPlan(views, activeView, layout, "visible", limits)
+    }
+    throw new RangeError("Debug views exceed WebGPU attachment limits. Reduce the visible pane count.")
+  }
+
   return {
     views: selectedViews,
     pipelineViews,
@@ -109,7 +121,7 @@ export function createDebugRenderPlan(
     usesOverdrawPass: overdraw,
     usesLightComplexityPass: lightComplexity,
     usesShaderCostPass: shaderCost,
-    sceneTextureTypes: getSceneTextureTypes(sceneOutputs),
+    sceneTextureTypes,
     materialDetailTextureTypes: getMaterialDetailTextureTypes(materialDetailOutputs),
   }
 }

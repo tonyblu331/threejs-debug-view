@@ -183,3 +183,15 @@ it("reports auxiliary attachments without serializing scene objects", () => {
   expect(JSON.parse(JSON.stringify(report))).toEqual(report)
   expect(() => inspectDebugPlan(plan, -1)).toThrow(RangeError)
 })
+
+it("drops speculative attachments on a 32-byte WebGPU device", () => {
+  const limits = { maxColorAttachments: 8, maxColorAttachmentBytesPerSample: 32 }
+  const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 6, "single", "reuse", limits)
+  expect(plan.pipelineViews).toEqual([DEFAULT_DEBUG_VIEWS[6]])
+  expect(plan.activePipelineView).toBe(0)
+  expect(plan.sceneTextureTypes.map(t => t.name)).toEqual(["material"])
+  const row = resolveDebugViewLayout("row", { slots: 2 })
+  expect(() => createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, row, "reuse", {
+    ...limits, maxColorAttachments: 1,
+  })).toThrow(RangeError)
+})
