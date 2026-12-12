@@ -14,6 +14,10 @@
       "types": "./dist/types/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./diagnostics": {
+      "types": "./dist/types/diagnostics.d.ts",
+      "import": "./dist/diagnostics.js"
+    },
     "./r3f": {
       "types": "./dist/types/r3f.d.ts",
       "import": "./dist/r3f.js"

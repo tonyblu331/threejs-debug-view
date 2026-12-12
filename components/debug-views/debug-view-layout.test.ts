@@ -1,3 +1,4 @@
+import { inspectDebugPlan } from "./diagnostics"
 import { createDebugRenderPlan } from "./debug-render-plan"
 import { describe, expect, it } from "vitest"
 import { resolveDebugViewLayout } from "./debug-view-layout"
@@ -171,4 +172,14 @@ it("limits attachments to visible views without changing the default strategy", 
   expect(plan.pipelineViews).toEqual([views[0]])
   expect(createDebugRenderPlan(views, 1, "single", "visible").activePipelineView).toBe(0)
   expect(createDebugRenderPlan(views, 0, "row", "visible").sceneOutputs.normal).toBe(true)
+})
+
+it("reports auxiliary attachments without serializing scene objects", () => {
+  const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, "single")
+  const report = inspectDebugPlan(plan, 3)
+  expect(report.attachments).toEqual(["normal", "albedo", "emissive", "material"])
+  expect(report.overBudget).toBe(true)
+  expect(inspectDebugPlan(plan, 4).overBudget).toBe(false)
+  expect(JSON.parse(JSON.stringify(report))).toEqual(report)
+  expect(() => inspectDebugPlan(plan, -1)).toThrow(RangeError)
 })

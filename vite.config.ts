@@ -21,6 +21,7 @@ export default defineConfig({
     lib: {
       entry: {
         index: resolve(__dirname, "components/debug-views/index.ts"),
+        diagnostics: resolve(__dirname, "components/debug-views/diagnostics.ts"),
         r3f: resolve(__dirname, "components/debug-views/r3f.ts"),
       },
       formats: ["es"],

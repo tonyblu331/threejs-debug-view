@@ -84,6 +84,20 @@ or `<DebugViewLayer strategy="visible" />`. A beauty-only view skips the extra n
 albedo, emissive and packed material attachments. Switching views may rebuild the pipeline.
 Keep the default `"reuse"` for frequent switching. Multi-pane layouts retain every visible view.
 
+### Checking a capture in CI
+
+```ts
+import { inspectDebugPlan } from "threejs-debug-view/diagnostics"
+
+const report = inspectDebugPlan(plan, 2)
+console.log(JSON.stringify(report))
+if (report.overBudget) throw Error("Extra debug attachments exceed budget")
+```
+
+The optional limit counts named scene and material-detail texture overrides across the plan.
+It excludes the main color and depth buffers, multisampling and temporary render targets.
+The report describes planned work. Use renderer timings to measure GPU cost.
+
 Keep debug views behind a dev flag unless you intentionally ship them in production.
 
 ## Built-in views
