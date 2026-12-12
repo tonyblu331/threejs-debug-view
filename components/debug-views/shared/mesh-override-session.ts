@@ -42,15 +42,19 @@ export function createMeshOverrideSession<TEntry extends MeshOverrideSessionEntr
 }): MeshOverrideSession<TEntry> {
   const scheduler = options.scheduler ?? createSceneGraphRescanScheduler()
   let entries: TEntry[] = []
-  let restored = true
+  let root: SceneRoot | undefined
+  let active: MeshOverrideRestore | undefined
 
   const rebuild = (scene: SceneRoot) => {
+    active?.restore()
     entries = options.rebuild(scene)
+    root = scene
     scheduler.markRescanned()
   }
 
   const apply = (scene: SceneRoot): MeshOverrideRestore => {
-    if (scheduler.shouldRescan(entries)) {
+    active?.restore()
+    if (scene !== root || scheduler.shouldRescan(entries)) {
       rebuild(scene)
     } else if (options.refreshEntry) {
       for (const entry of entries) {
@@ -58,26 +62,27 @@ export function createMeshOverrideSession<TEntry extends MeshOverrideSessionEntr
       }
     }
 
-    for (const entry of entries) {
-      options.applyEntry(entry)
-    }
-
-    restored = false
-
-    return {
+    const batch = entries
+    let count = 0
+    const handle: MeshOverrideRestore = {
+      replacements: batch.length,
       restore() {
-        if (restored) return
-
-        for (const entry of entries) {
-          options.restoreEntry(entry)
-        }
-
-        restored = true
-      },
-      get replacements() {
-        return entries.length
+        if (active !== handle) return
+        active = undefined
+        while (count > 0) options.restoreEntry(batch[--count]!)
       },
     }
+    active = handle
+    try {
+      for (const entry of batch) {
+        count++
+        options.applyEntry(entry)
+      }
+    } catch (error) {
+      handle.restore()
+      throw error
+    }
+    return handle
   }
 
   return {
@@ -85,6 +90,8 @@ export function createMeshOverrideSession<TEntry extends MeshOverrideSessionEntr
     apply,
     invalidate: scheduler.invalidate,
     dispose() {
+      active?.restore()
+      root = undefined
       entries = []
       scheduler.dispose()
     },
