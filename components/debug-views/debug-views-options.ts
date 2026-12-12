@@ -9,6 +9,8 @@ export type { DebugDividerStyle, RgbColor } from "./debug-divider-style"
 export interface DebugViewsOptions extends DebugDividerStyle {
   views: readonly DebugView[]
   viewportViews?: DebugViewportView[]
+  /** Limit render targets to visible views, trading off pipeline reuse. */
+  strategy?: "reuse" | "visible"
   activeView?: number
   layout?: DebugViewLayout
   paneCount?: number

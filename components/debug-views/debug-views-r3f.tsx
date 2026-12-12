@@ -47,6 +47,7 @@ export function DebugViews({
   views,
   viewportViews,
   activeView = 0,
+  strategy = "reuse",
   layout = "single",
   paneCount,
   columns,
@@ -81,6 +82,7 @@ export function DebugViews({
       views={views}
       viewportViews={viewportViews}
       activeView={activeView}
+      strategy={strategy}
       layout={layout}
       layoutOptions={layoutOptions}
       showLabels={showLabels}
@@ -96,6 +98,7 @@ export function DebugViews({
 interface DebugViewsPipelineProps {
   views: readonly DebugView[]
   viewportViews?: DebugViewportView[]
+  strategy: DebugViewsOptions["strategy"]
   activeView: number
   layout: DebugViewLayout
   layoutOptions: DebugViewLayoutOptions
@@ -111,6 +114,7 @@ function DebugViewsPipeline({
   views,
   viewportViews,
   activeView,
+  strategy,
   layout,
   layoutOptions,
   showLabels,
@@ -140,9 +144,10 @@ function DebugViewsPipeline({
     [usesViewportRuntime, viewportPlan],
   )
   const pipelineViews = viewportPlan?.views ?? views
+  const limits = (gl as unknown as { backend?: { device?: { limits?: Parameters<typeof createDebugRenderPlan>[4] } } }).backend?.device?.limits
   const plan = useMemo(
-    () => createDebugRenderPlan(pipelineViews, activeView, resolvedLayout),
-    [pipelineViews, activeView, resolvedLayout],
+    () => createDebugRenderPlan(pipelineViews, activeView, resolvedLayout, strategy, limits),
+    [pipelineViews, activeView, resolvedLayout, strategy, limits],
   )
   const visibleViews = viewportPlan?.views ?? plan.views
   const visibleSources = useMemo(

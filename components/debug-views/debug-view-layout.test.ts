@@ -1,3 +1,5 @@
+import { inspectDebugPlan } from "./diagnostics"
+import { createDebugRenderPlan } from "./debug-render-plan"
 import { describe, expect, it } from "vitest"
 import { resolveDebugViewLayout } from "./debug-view-layout"
 import { DEFAULT_DEBUG_VIEWS } from "./debug-view-definitions"
@@ -160,4 +162,36 @@ describe("debug view layout", () => {
       ),
     ).toEqual(["beauty", "normal", "depth", "albedo"])
   })
+})
+
+it("limits attachments to visible views without changing the default strategy", () => {
+  const views = [{ label: "Beauty" }, { label: "Normals", source: "normal" as const }]
+  expect(createDebugRenderPlan(views, 0, "single").sceneOutputs.normal).toBe(true)
+  const plan = createDebugRenderPlan(views, 0, "single", "visible")
+  expect(plan.sceneTextureTypes).toEqual([])
+  expect(plan.pipelineViews).toEqual([views[0]])
+  expect(createDebugRenderPlan(views, 1, "single", "visible").activePipelineView).toBe(0)
+  expect(createDebugRenderPlan(views, 0, "row", "visible").sceneOutputs.normal).toBe(true)
+})
+
+it("reports auxiliary attachments without serializing scene objects", () => {
+  const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, "single")
+  const report = inspectDebugPlan(plan, 3)
+  expect(report.attachments).toEqual(["normal", "albedo", "emissive", "material"])
+  expect(report.overBudget).toBe(true)
+  expect(inspectDebugPlan(plan, 4).overBudget).toBe(false)
+  expect(JSON.parse(JSON.stringify(report))).toEqual(report)
+  expect(() => inspectDebugPlan(plan, -1)).toThrow(RangeError)
+})
+
+it("drops speculative attachments on a 32-byte WebGPU device", () => {
+  const limits = { maxColorAttachments: 8, maxColorAttachmentBytesPerSample: 32 }
+  const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 6, "single", "reuse", limits)
+  expect(plan.pipelineViews).toEqual([DEFAULT_DEBUG_VIEWS[6]])
+  expect(plan.activePipelineView).toBe(0)
+  expect(plan.sceneTextureTypes.map(t => t.name)).toEqual(["material"])
+  const row = resolveDebugViewLayout("row", { slots: 2 })
+  expect(() => createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, row, "reuse", {
+    ...limits, maxColorAttachments: 1,
+  })).toThrow(RangeError)
 })

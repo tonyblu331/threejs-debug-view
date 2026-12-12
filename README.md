@@ -55,7 +55,7 @@ import {
 } from "threejs-debug-view"
 
 const layout = resolveDebugViewLayout("single")
-const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, layout)
+const plan = createDebugRenderPlan(DEFAULT_DEBUG_VIEWS, 0, layout, "reuse", renderer.backend.device.limits)
 const uniforms = createDebugViewUniforms()
 const runtime = createDebugPipelineRuntime(scene, camera, plan, layout, renderer, uniforms)
 
@@ -76,6 +76,38 @@ function DebugLayer() {
   return <DebugViewLayer />
 }
 ```
+
+### Choosing render targets
+
+For a fixed diagnostic capture, use `createDebugRenderPlan(views, index, "single", "visible")`
+or `<DebugViewLayer strategy="visible" />`. A beauty-only view skips the extra normal,
+albedo, emissive and packed material attachments. Switching views may rebuild the pipeline.
+Keep the default `"reuse"` for frequent switching. Multi-pane layouts retain every visible view.
+
+For native WebGPU, pass the initialized device limits as the fifth argument. R3F reads
+the limits when available. On a 32-byte device a single view falls back to its visible
+outputs if the full group would exceed the limit. An oversized visible grid throws
+before encoding. Reduce its pane count.
+
+Run `node scripts/benchmark-inspector.mjs` after building. Set `CHROME` to a Chromium
+executable with WebGPU enabled. The runner rejects fallback devices and reports queue
+intervals at 2560×1440, including any submission gaps. It compares a bare scene, the
+Inspector UI, visible beauty, a 32-byte device and reusable targets. These workloads
+serve different purposes. The optional `--software-smoke` flag checks rendering only.
+
+### Checking a capture in CI
+
+```ts
+import { inspectDebugPlan } from "threejs-debug-view/diagnostics"
+
+const report = inspectDebugPlan(plan, 2)
+console.log(JSON.stringify(report))
+if (report.overBudget) throw Error("Extra debug attachments exceed budget")
+```
+
+The optional limit counts named scene and material-detail texture overrides across the plan.
+It excludes the main color and depth buffers, multisampling and temporary render targets.
+The report describes planned work. Use renderer timings to measure GPU cost.
 
 Keep debug views behind a dev flag unless you intentionally ship them in production.
 
